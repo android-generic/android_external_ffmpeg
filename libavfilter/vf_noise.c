@@ -212,7 +212,7 @@ static void noise(uint8_t *dst, const uint8_t *src,
 
             if (flags & NOISE_AVERAGED) {
                 n->line_noise_avg(dst + x, src + x, w, (const int8_t**)p->prev_shift[ix]);
-                p->prev_shift[ix][shift & 3] = noise + shift;
+                p->prev_shift[ix][shift % 3] = noise + shift;
             } else {
                 n->line_noise(dst + x, src + x, noise, w, shift);
             }
@@ -230,8 +230,8 @@ static int filter_slice(AVFilterContext *ctx, void *arg, int jobnr, int nb_jobs)
 
     for (plane = 0; plane < s->nb_planes; plane++) {
         const int height = s->height[plane];
-        const int start  = (height *  jobnr   ) / nb_jobs;
-        const int end    = (height * (jobnr+1)) / nb_jobs;
+        const int start  = ff_slice_pos(height, jobnr, nb_jobs);
+        const int end    = ff_slice_pos(height, jobnr + 1, nb_jobs);
         noise(td->out->data[plane] + start * td->out->linesize[plane],
               td->in->data[plane]  + start * td->in->linesize[plane],
               td->out->linesize[plane], td->in->linesize[plane],

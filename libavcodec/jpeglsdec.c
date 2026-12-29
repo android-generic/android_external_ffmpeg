@@ -361,6 +361,15 @@ int ff_jpegls_decode_picture(MJpegDecodeContext *s, int near,
     int off = 0, stride = 1, width, shift, ret = 0;
     int decoded_height = 0;
 
+    /* Bound the total amount of JPEG-LS decoding work per packet:
+     * Per T.87, ILV=0 uses one scan per component while ILV=1/2 use a single
+     * interleaved scan, and ff_mjpeg_decode_sof() rejects subsampled JPEG-LS,
+     * so a valid image needs at most height * nb_components
+     * (<= height * MAX_COMPONENTS) rows of decoding. The extra factor of 2
+     * is slack so odd, damaged and weird files are not rejected. */
+    if (s->total_ls_decoded_height > s->height * 2LL * MAX_COMPONENTS)
+        return AVERROR_INVALIDDATA;
+
     if (!state) {
         state = av_malloc(sizeof(*state));
         if (!state)
@@ -432,7 +441,6 @@ int ff_jpegls_decode_picture(MJpegDecodeContext *s, int near,
         width  = s->width * stride;
         cur   += off;
         for (i = 0; i < s->height; i++) {
-            int ret;
             if (s->bits <= 8) {
                 ret = ls_decode_line(state, s, last, cur, t, width, stride, off, 8);
                 t = last[0];
@@ -458,7 +466,6 @@ int ff_jpegls_decode_picture(MJpegDecodeContext *s, int near,
         memset(cur, 0, s->picture_ptr->linesize[0]);
         width = s->width * stride;
         for (i = 0; i < s->height; i++) {
-            int ret;
             for (j = 0; j < stride; j++) {
                 ret = ls_decode_line(state, s, last + j, cur + j,
                                Rc[j], width, stride, j, 8);
@@ -487,6 +494,8 @@ int ff_jpegls_decode_picture(MJpegDecodeContext *s, int near,
         goto end;
     }
 
+    s->total_ls_decoded_height += decoded_height;
+
     if (s->xfrm && s->nb_components == 3) {
         int x, w;
 
@@ -495,7 +504,7 @@ int ff_jpegls_decode_picture(MJpegDecodeContext *s, int near,
         if (s->bits <= 8) {
             uint8_t *src = s->picture_ptr->data[0];
 
-            for (i = 0; i < s->height; i++) {
+            for (i = 0; i < decoded_height; i++) {
                 switch(s->xfrm) {
                 case 1:
                     for (x = off; x + 2 < w; x += 3) {

@@ -121,7 +121,7 @@ static int read_kuki_chunk(AVFormatContext *s, int64_t size)
         /* The magic cookie format for AAC is an mp4 esds atom.
            The lavc AAC decoder requires the data from the codec specific
            description as extradata input. */
-        int strt, skip;
+        int64_t strt, skip;
 
         strt = avio_tell(pb);
         ff_mov_read_esds(s, pb);
@@ -288,6 +288,10 @@ static void read_info_chunk(AVFormatContext *s, int64_t size)
     AVIOContext *pb = s->pb;
     unsigned int i;
     unsigned int nb_entries = avio_rb32(pb);
+
+    if (3LL * nb_entries > size)
+        return;
+
     for (i = 0; i < nb_entries && !avio_feof(pb); i++) {
         char key[32];
         char value[1024];
@@ -341,6 +345,8 @@ static int read_header(AVFormatContext *s)
 
         switch (tag) {
         case MKBETAG('d','a','t','a'):
+            if (size < 4 && size != -1)
+                return AVERROR_INVALIDDATA;
             avio_skip(pb, 4); /* edit count */
             caf->data_start = avio_tell(pb);
             caf->data_size  = size < 0 ? -1 : size - 4;
@@ -438,7 +444,7 @@ static int read_packet(AVFormatContext *s, AVPacket *pkt)
         return AVERROR_EOF;
 
     /* don't read past end of data chunk */
-    if (caf->data_size > 0) {
+    if (caf->data_size >= 0) {
         left = (caf->data_start + caf->data_size) - avio_tell(pb);
         if (!left)
             return AVERROR_EOF;
@@ -494,19 +500,30 @@ static int read_seek(AVFormatContext *s, int stream_index,
 
     if (caf->frames_per_packet > 0 && caf->bytes_per_packet > 0) {
         /* calculate new byte position based on target frame position */
-        pos = caf->bytes_per_packet * (timestamp / caf->frames_per_packet);
-        if (caf->data_size > 0)
-            pos = FFMIN(pos, caf->data_size);
+        int64_t limit = caf->data_size >= 0 ? caf->data_size : INT64_MAX;
+
+        packet_cnt = timestamp / caf->frames_per_packet;
+        if (packet_cnt > limit / caf->bytes_per_packet) {
+            if (caf->data_size < 0)
+                return -1;
+            pos = limit;
+        } else {
+            pos = packet_cnt * caf->bytes_per_packet;
+        }
         packet_cnt = pos / caf->bytes_per_packet;
         frame_cnt  = caf->frames_per_packet * packet_cnt;
     } else if (sti->nb_index_entries) {
         packet_cnt = av_index_search_timestamp(st, timestamp, flags);
+        if (packet_cnt < 0)
+            return -1;
         frame_cnt  = sti->index_entries[packet_cnt].timestamp;
         pos        = sti->index_entries[packet_cnt].pos;
     } else {
         return -1;
     }
 
+    if (pos > INT64_MAX - caf->data_start)
+        return -1;
     if (avio_seek(s->pb, pos + caf->data_start, SEEK_SET) < 0)
         return -1;
 
