@@ -4,7 +4,7 @@ ifeq ($(FFMPEG_2ND_ARCH), true)
    FFMPEG_ARCH_VARIANT := $(TARGET_2ND_ARCH)
 endif
 
-ifneq (($filter x86 x86_64,$(FFMPEG_ARCH)),)
+ifneq ($(filter x86 x86_64,$(FFMPEG_ARCH)),)
    include $(FFDROID_DIR)/config-$(FFMPEG_ARCH)-$(FFMPEG_ARCH_VARIANT).mak
 else
    include $(FFDROID_DIR)/config-$(FFMPEG_ARCH_VARIANT).mak

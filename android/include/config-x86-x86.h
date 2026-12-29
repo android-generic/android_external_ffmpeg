@@ -1457,6 +1457,10 @@
 #undef HAVE_EBX_AVAILABLE
 #endif
 #define HAVE_EBX_AVAILABLE 0
+#ifdef HAVE_X86_32_7REGS
+#undef HAVE_X86_32_7REGS
+#endif
+#define HAVE_X86_32_7REGS 0
 #ifdef HAVE_GNU_AS
 #undef HAVE_GNU_AS
 #endif
