@@ -68,6 +68,9 @@ typedef struct VAAPIDevicePriv {
 #if HAVE_VAAPI_X11
     Display *x11_display;
 #endif
+#if HAVE_VAAPI_ANDROID
+    int android_display;
+#endif
 
     int drm_fd;
 } VAAPIDevicePriv;
@@ -1945,9 +1948,8 @@ static int vaapi_device_create(AVHWDeviceContext *ctx, const char *device,
 
 #if HAVE_VAAPI_ANDROID
     if (!display) {
-        int mDisplay;
-        mDisplay = 0x18C34078;
-        display = vaGetDisplay(&mDisplay);
+        priv->android_display = 0x18C34078;
+        display = vaGetDisplay(&priv->android_display);
         if (!display) {
             av_log(ctx, AV_LOG_ERROR, "Cannot open a VA display "
                    "from Android device %s.\n", device);
