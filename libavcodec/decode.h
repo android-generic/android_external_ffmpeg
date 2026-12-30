@@ -93,9 +93,13 @@ int ff_attach_decode_data(AVFrame *frame);
  */
 int ff_copy_palette(void *dst, const AVPacket *src, void *logctx);
 
-/**
- * Check that the provided frame dimensions are valid and set them on the codec
- * context.
+/*
+ * Validate and set video frame dimensions on AVCodecContext.
+ *
+ * Dimensions accepted here satisfy FFmpeg's generic image-size validation
+ * (see av_image_check_size2()). Decoder code normally should not duplicate
+ * generic width/height overflow checks before ff_get_buffer(); add local
+ * checks only for codec-specific derived sizes or complexity bounds.
  */
 int ff_set_dimensions(AVCodecContext *s, int width, int height);
 
@@ -220,4 +224,14 @@ int ff_decode_content_light_new(const AVCodecContext *avctx, AVFrame *frame,
 int ff_decode_content_light_new_ext(const AVCodecContext *avctx,
                                     AVFrameSideData ***sd, int *nb_sd,
                                     struct AVContentLightMetadata **clm);
+
+/**
+ * Get the data of a subtitle packet followed by a 0 byte.
+ *
+ * @return avpkt->data if avpkt->size <= 0 or its first padding byte is 0,
+ *         otherwise a copy valid until the decode callback returns,
+ *         NULL on allocation failure
+ */
+const char *ff_decode_subtitle_text(AVCodecContext *avctx, const AVPacket *avpkt);
+
 #endif /* AVCODEC_DECODE_H */
